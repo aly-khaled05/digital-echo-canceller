@@ -1,15 +1,13 @@
 function G = agc_gain(w, p)
-% AGC_GAIN Compute static automatic gain control (AGC) gain.
-%   G = agc_gain(w, p) returns G = 1/a, where a is the ceil((1-p)*K)-th
-%   smallest value of |w[k]| so that at most a fraction p of samples of
-%   G*w exceed 1 in magnitude (p = 0 places the peak at full scale).
-%
+% AGC_GAIN Compute static Automatic Gain Control (AGC) factor for clipping fraction p.
+%   G = agc_gain(w, p)
 %   Inputs:
-%     w - calibration signal (column vector of K samples)
-%     p - allowed clipping fraction (0 <= p < 1)
-%   Output:
-%     G - static AGC gain
+%     w - Reference signal vector
+%     p - Target fraction of samples allowed to clip (0 <= p < 1)
 
-    % TODO: Implement AGC gain calculation (Phase 1, Q7)
-    error('agc_gain:NotImplemented', 'Implement agc_gain.m');
+    w_abs = sort(abs(w(:)), 'ascend');
+    K = length(w_abs);
+    idx = ceil((1 - p) * K);
+    idx = max(1, min(K, idx));
+    G = 1 / w_abs(idx);
 end
