@@ -1,16 +1,20 @@
 function d = sound_system(x, hc, sc, sigma_v, P)
-% SOUND_SYSTEM Complete mixed-signal near-end chain (DAC -> room -> ADC).
+% SOUND_SYSTEM Simulate the complete mixed-signal near-end acoustic echo path.
 %   d = sound_system(x, hc, sc, sigma_v, P)
-%
-%   Inputs:
-%     x       - far-end digital samples at fs
-%     hc      - room impulse response on fine grid Fa
-%     sc      - near-end speech on fine grid ([] if silent)
-%     sigma_v - microphone white noise standard deviation on fine grid
-%     P       - struct with fields: OSR, rec, aa, BA, BD, GD, GA
-%   Output:
-%     d       - ADC output samples at fs
+%   Chain: x[n] -> DAC (BD, GD, P.rec) -> room hc -> + sc + v_c(t) -> ADC (BA, GA, P.aa) -> d[n]
 
-    % TODO: Implement mixed-signal chain (Phase 3)
-    error('sound_system:NotImplemented', 'Implement sound_system.m');
+    x = x(:);
+    [xc, ~] = dac_model(x, P.OSR, P.rec, P.BD, P.GD);
+    mc = fftfilt(hc, xc);
+
+    if ~isempty(sc)
+        L = min(length(mc), length(sc));
+        mc(1:L) = mc(1:L) + sc(1:L);
+    end
+
+    if ~isempty(sigma_v) && sigma_v > 0
+        mc = mc + sigma_v * randn(size(mc));
+    end
+
+    d = adc_model(mc, P.OSR, P.aa, P.BA, P.GA);
 end
