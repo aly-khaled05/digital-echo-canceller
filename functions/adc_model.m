@@ -1,16 +1,27 @@
 function d = adc_model(mc, OSR, aa, B, G)
-% ADC_MODEL Anti-aliasing filter, sampler, and gainless B-bit quantiser.
+% ADC_MODEL Simulate analog-to-digital converter (anti-aliasing, sampling, quantization).
 %   d = adc_model(mc, OSR, aa, B, G)
-%
 %   Inputs:
-%     mc  - continuous-time (fine-grid) input signal (column vector)
-%     OSR - integer oversampling ratio Fa / fs
-%     aa  - anti-aliasing filter as L x 6 SOS matrix ([] for no filter)
-%     B   - quantiser resolution in bits (Inf for no quantiser)
-%     G   - static AGC gain
-%   Output:
-%     d   - sampled and quantised output at fs
+%     mc  - Fine-grid microphone signal at rate Fa
+%     OSR - Oversampling ratio (Fa / fs)
+%     aa  - Lx6 SOS matrix for anti-aliasing filter (or [] for none)
+%     B   - Quantizer bit depth (or Inf for unquantized)
+%     G   - Static AGC gain before quantizer (divided out after)
 
-    % TODO: Implement ADC model (Phase 1, Q7)
-    error('adc_model:NotImplemented', 'Implement adc_model.m');
+    mc = mc(:);
+    if isempty(aa)
+        yf = mc;
+    else
+        yf = sosfilt(aa, mc);
+    end
+    ys = yf(1 : OSR : end);
+    if isinf(B)
+        d = ys;
+    else
+        q  = 2 / (2^B);
+        y  = G * ys;
+        yq = round(y / q) * q;
+        yq = min(max(yq, -1), 1 - q);
+        d  = yq / G;
+    end
 end
