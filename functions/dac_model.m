@@ -1,27 +1,21 @@
-function [xc, xs, xq] = dac_model(x, OSR, rec, B, G)
-% DAC_MODEL Simulate digital-to-analog converter (quantization, ZOH, reconstruction filter).
-%   [xc, xs, xq] = dac_model(x, OSR, rec, B, G)
-%   Inputs:
-%     x   - Discrete-time input samples at rate fs
-%     OSR - Oversampling ratio (Fa / fs)
-%     rec - Lx6 SOS matrix for reconstruction filter (or [] for none)
-%     B   - Quantizer bit depth (or Inf for unquantized)
-%     G   - Static AGC gain before quantizer (divided out after)
+function [sos, n] = design_lowpass(type, fp, fst, Fa)
+% DESIGN_LOWPASS Design minimum-order analog low-pass filter on fine grid Fa in SOS form.
+%   [sos, n] = design_lowpass(type, fp, fst, Fa)
+%   Uses project specs: Rp = 1 dB passband ripple, Rs = 40 dB stopband attenuation.
 
-    x = x(:);
-    if isinf(B)
-        xq = x;
-    else
-        q  = 2 / (2^B);
-        y  = G * x;
-        yq = round(y / q) * q;
-        yq = min(max(yq, -1), 1 - q);
-        xq = yq / G;
+    Rp = 1;  % Passband ripple (dB)
+    Rs = 40; % Stopband attenuation (dB)
+    Wp = fp  / (Fa / 2);
+    Ws = fst / (Fa / 2);
+    switch lower(type)
+        case 'butter'
+            [n, Wn]   = buttord(Wp, Ws, Rp, Rs);
+            [z, p, k] = butter(n, Wn, 'low');
+        case 'ellip'
+            [n, ~]    = ellipord(Wp, Ws, Rp, Rs);
+            [z, p, k] = ellip(n, Rp, Rs, Wp, 'low');
+        otherwise
+            error('Unknown filter type "%s". Use ''butter'' or ''ellip''.', type);
     end
-    xs = repelem(xq, OSR);
-    if isempty(rec)
-        xc = xs;
-    else
-        xc = sosfilt(rec, xs);
-    end
+    sos = zp2sos(z, p, k);
 end
