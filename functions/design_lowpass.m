@@ -1,16 +1,21 @@
 function [sos, n] = design_lowpass(type, fp, fst, Fa)
-% DESIGN_LOWPASS Design minimum-order Butterworth or elliptic low-pass filter on fine grid.
+% DESIGN_LOWPASS Design minimum-order analog low-pass filter on fine grid Fa in SOS form.
 %   [sos, n] = design_lowpass(type, fp, fst, Fa)
-%
-%   Inputs:
-%     type - 'butter' or 'ellip'
-%     fp   - passband edge frequency (Hz)
-%     fst  - stopband edge frequency (Hz)
-%     Fa   - fine-grid sampling rate (Hz)
-%   Outputs:
-%     sos  - L x 6 matrix of second-order sections
-%     n    - minimum filter order meeting Rp = 1 dB, Rs = 40 dB
+%   Uses project specs: Rp = 1 dB passband ripple, Rs = 40 dB stopband attenuation.
 
-    % TODO: Implement filter design in ZPK form and convert with zp2sos (Phase 1, Q11)
-    error('design_lowpass:NotImplemented', 'Implement design_lowpass.m');
+    Rp = 1;  % Passband ripple (dB)
+    Rs = 40; % Stopband attenuation (dB)
+    Wp = fp  / (Fa / 2);
+    Ws = fst / (Fa / 2);
+    switch lower(type)
+        case 'butter'
+            [n, Wn]   = buttord(Wp, Ws, Rp, Rs);
+            [z, p, k] = butter(n, Wn, 'low');
+        case 'ellip'
+            [n, ~]    = ellipord(Wp, Ws, Rp, Rs);
+            [z, p, k] = ellip(n, Rp, Rs, Wp, 'low');
+        otherwise
+            error('Unknown filter type "%s". Use ''butter'' or ''ellip''.', type);
+    end
+    sos = zp2sos(z, p, k);
 end
