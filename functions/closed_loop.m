@@ -25,7 +25,7 @@ function [x, d, e, r] = closed_loop(u, s, h, hhat, g, D, bn, an, opt)
     if nargin < 7 || isempty(bn), bn = 1; end
     if nargin < 8, an = 1; end
     if nargin < 9 || isempty(opt), opt = struct(); end
-    use_sos = isempty(an);
+    use_sos = isempty(an) && size(bn, 2) == 6;
 
     h = h(:);  hhat = hhat(:);
     use_c = any(hhat ~= 0);
