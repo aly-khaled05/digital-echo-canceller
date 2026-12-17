@@ -8,8 +8,7 @@
 %    (DAC + room + ADC), the baseline canceller h_hat of Phase 4 (N = 1024) and D = 1600.
 %  - s[n] (ADC output when the far end is silent) is the microphone noise of Phase 3
 %    (sigma_v on the fine grid) passed through the near-end ADC model, plus near-end speech.
-%  - "Unstable" in the simulations means: the level of d[n] in the last 2 s is more than 10 dB
-%    above its level in seconds 1-2 (the loop keeps growing until it saturates).
+%  - "Unstable" in the simulations means: e[n] grows > 10 dB above block 1, or x[n] saturates.
 clear; close all; clc;
 if exist('functions', 'dir'), addpath('functions'); end
 
@@ -380,7 +379,7 @@ scen = {'canceller, g = 1, speakers take turns',      h_A, h_hat, 1,            
         'no canceller, g = g_crit - 3 dB, double talk', h_A, 0,   gcrit0*10^(-3/20),      sa2; ...
         'no canceller, g = g_crit - 1.5 dB (stress)', h_A, 0,     gcrit0*10^(-1.5/20),    sa};
 nsc = size(scen, 1);
-diag_ok = struct('C', [], 'run', [], 'slope', [], 'r2', [], 'howl', [], 'sig', []);
+diag_ok = struct('C', [], 'run', [], 'slope', [], 'r2', [], 'howl', false(0,1), 'sig', false(0,1));
 fa_frames = zeros(nsc, 1);  fa_events = zeros(nsc, 1);
 for q = 1:nsc
     [~, ~, e_q] = closed_loop(ua, scen{q, 5}, scen{q, 2}, scen{q, 3}, scen{q, 4}, D, 1, 1);
@@ -569,7 +568,21 @@ xlabel('Time (s)'); ylabel('Misalignment (dB)'); title('Misalignment of the NLMS
 save('phase6_results.mat', 'gcrit0', 'gc_c', 'f_pk', 'gmax_pred', 'gmax_sim', ...
      'f_notch', 'res53', 'met53', 'erle_fr', 'erle_nl', 'mis_t', 't_snap');
 fprintf('\nSaved phase6_results.mat.\n');
+%% Save all figures to the report folder
+outDir = 'D:\signal_project\Signals_project_report\phase_6';
+if ~exist(outDir, 'dir'), mkdir(outDir); end
 
+drawnow;
+figs = findall(groot, 'Type', 'figure');
+[~, order] = sort([figs.Number]);
+figs = figs(order);
+
+for k = 1:numel(figs)
+    nm = regexprep(figs(k).Name, '[^\w]+', '_');
+    nm = regexprep(nm, '_+$', '');
+    exportgraphics(figs(k), fullfile(outDir, [nm '.png']), 'Resolution', 300);
+    fprintf('Saved: %s.png\n', nm);
+end
 %% ========================================================================
 %  LOCAL FUNCTIONS (Phase 6 only — shared models come from repo functions/)
 %  ========================================================================
@@ -589,22 +602,22 @@ function L = frame_level(z, Lf)
     L  = 10 * log10(mean(reshape(z(1:nF*Lf).^2, Lf, nF), 1)' + 1e-12);
 end
 
-function tf = is_unstable(d, Lf)
-    L  = frame_level(d, Lf);
-    tf = mean(L(end-19:end)) - mean(L(11:20)) > 10;
+function tf = is_unstable(x, e, Lf)
+    L  = frame_level(e, Lf);
+    tf = (mean(L(end-19:end)) - L(1) > 10) || (mean(abs(x(end-20*Lf+1:end)) >= 0.99) > 0.1);
 end
 
 function tf = is_unstable_run(u, s, h, hhat, g, D, sos)
     if isempty(sos)
-        [~, dd] = closed_loop(u, s, h, hhat, g, D, 1, 1);
+        [xx, ~, ee] = closed_loop(u, s, h, hhat, g, D, 1, 1);
     else
-        [~, dd] = closed_loop(u, s, h, hhat, g, D, sos, []);
+        [xx, ~, ee] = closed_loop(u, s, h, hhat, g, D, sos, []);
     end
-    tf = is_unstable(dd, D);
+    tf = is_unstable(xx, ee, D);
 end
 
 function gc = find_gcrit(h, hhat, D, fs, sn, sos, g_pred)
-    n = 12 * fs;  u = zeros(n, 1);  s = sn(1:n);
+    n = 12 * fs;  u = zeros(n, 1);  s = 1e-3 * sn(1:n);
     f_un = @(gdb) is_unstable_run(u, s, h, hhat, g_pred * 10^(gdb/20), D, sos);
     lo = -6;  hi = 6;
     while ~f_un(hi), hi = hi + 6; if hi > 60, error('find_gcrit: no instability found'); end, end
