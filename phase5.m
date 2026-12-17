@@ -354,7 +354,21 @@ audiowrite('phase5_canceller_out.wav',           sc_wav * e,     fs);
 audiowrite('phase5_canceller_out_retrained.wav', sc_wav * e_ret, fs);
 save('phase5_results.mat', 'x_dig', 'xq', 'd', 'e', 'e_ret', 'y', 'yres', 'yres2', 'h_hat', 'h_hat2', 'seg_t');
 fprintf('\nSaved phase5_results.mat and the four WAV files.\n');
+%% Save all figures to the report folder
+outDir = 'D:\signal_project\Signals_project_report\phase_5';
+if ~exist(outDir, 'dir'), mkdir(outDir); end
 
+drawnow;
+figs = findall(groot, 'Type', 'figure');
+[~, order] = sort([figs.Number]);
+figs = figs(order);
+
+for k = 1:numel(figs)
+    nm = regexprep(figs(k).Name, '[^\w]+', '_');
+    nm = regexprep(nm, '_+$', '');
+    exportgraphics(figs(k), fullfile(outDir, [nm '.png']), 'Resolution', 300);
+    fprintf('Saved: %s.png\n', nm);
+end
 %% ========================================================================
 %  LOCAL HELPER FUNCTIONS (Phase 5 only — uses repo's functions/ directly)
 %  ========================================================================
