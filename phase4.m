@@ -1,15 +1,6 @@
 %% Phase 4: Channel Estimation (Q31 - Q37)
 % Digital Echo Canceller for a Hands-Free Sound System
 % Requires: phase3_calibrated.mat, ls_channel.m, ResearcherA.wav, ResearcherB.wav
-%
-% Changes vs. the first version:
-%   - Regressor is the DAC-quantised signal xq (what is really converted),
-%     not the unquantised x (project Section 3).
-%   - Q34 theory uses the exact N/((M-N-1)*ENR); more trials at small M/N.
-%   - Q36: training window = most active 2 s of the excerpt; ERLE reported
-%     on all frames and on active frames only.
-%   - Q37: counts samples at the ADC full scale (clipping check).
-%   - Saves only excerpts (not the full voices at 192 kHz).
 clear; close all; clc;
 
 load('phase3_calibrated.mat');
@@ -98,8 +89,7 @@ t_bs = toc(t0);
 
 % 4. Cross-correlation estimate: p_hat[k] / sigma_x^2
 t0 = tic;
-[r_dx, lags] = xcorr(d_train, xq_train, N - 1);
-p_hat_xc = r_dx(lags >= 0) / M;
+p_hat_xc = (X_mat' * d_train) / M;      % p_hat[k] = (1/M) sum_n d[n] x[n-k], k = 0..N-1
 sigma_x2 = mean(xq_train.^2);
 h_xcorr  = p_hat_xc / sigma_x2;
 t_xcorr  = toc(t0);
@@ -109,7 +99,13 @@ fprintf('%s\n', repmat('-', 1, 62));
 fprintf('%-26s | %16.2f   | %10.4f\n', 'pinv(X) * d',         calc_misalignment(h_A, h_pinv),  t_pinv);
 fprintf('%-26s | %16.2f   | %10.4f\n', '(X''*X) \ (X''*d)',  calc_misalignment(h_A, h_norm),  t_norm);
 fprintf('%-26s | %16.2f   | %10.4f\n', 'X \ d',               calc_misalignment(h_A, h_bs),    t_bs);
-fprintf('%-26s | %16.2f   | %10.4f\n', 'xcorr: p_hat/var(x)', calc_misalignment(h_A, h_xcorr), t_xcorr);
+fprintf('%-26s | %16.2f   | %10.4f\n', 'p_hat/var(x) (cross-corr)', calc_misalignment(h_A, h_xcorr), t_xcorr);
+
+% Condition number of X'*X for white noise, from the singular values of X
+% (forming X'*X would lose precision), then free the large matrix.
+sv_wn   = svd(X_mat);
+cond_wn = (sv_wn(1) / sv_wn(end))^2;
+clear X_mat h_pinv h_norm h_bs sv_wn
 
 %% ========================================================================
 %  Q34: Misalignment vs. M/N and vs. ENR (+ Theoretical Expression)
@@ -144,6 +140,8 @@ end
 enr_list = [0, 10, 20, 30, 40, 50];
 M_vs_enr_meas   = zeros(size(enr_list));
 M_vs_enr_theory = zeros(size(enr_list));
+enr_clip        = zeros(size(enr_list));   % ADC samples at full scale (theory assumes none)
+q_ba_34         = 2 / 2^P_base.BA;
 
 rng(200);
 for k = 1:numel(enr_list)
@@ -152,6 +150,7 @@ for k = 1:numel(enr_list)
     xk = 0.25 * randn(M, 1);
     [dk, xqk] = sound_system(xk, hc_A_scaled, [], sv_cur, P_base);
     hk = ls_channel(xqk, dk, N, 0);
+    enr_clip(k) = sum(dk * P_base.GA >= 1 - q_ba_34 - 1e-9 | dk * P_base.GA <= -1 + 1e-9);
     M_vs_enr_meas(k)   = calc_misalignment(h_A, hk);
     M_vs_enr_theory(k) = 10 * log10(N / ((M - N - 1) * 10^(enr_list(k)/10)));
 end
@@ -163,8 +162,8 @@ for k = 1:numel(ratio_list)
 end
 fprintf('  ENR Sweep (M = %d, M/N = %.2f):\n', M, M/N);
 for k = 1:numel(enr_list)
-    fprintf('    ENR = %2d dB: Measured = %6.2f dB | Theory = %6.2f dB\n', ...
-        enr_list(k), M_vs_enr_meas(k), M_vs_enr_theory(k));
+    fprintf('    ENR = %2d dB: Measured = %6.2f dB | Theory = %6.2f dB | ADC samples at full scale: %d\n', ...
+        enr_list(k), M_vs_enr_meas(k), M_vs_enr_theory(k), enr_clip(k));
 end
 
 figure('Name', 'Q34: Misalignment vs M/N and ENR', 'Position', [100 110 1050 440]);
@@ -282,22 +281,24 @@ fprintf('  Active frames (within 30 dB of the loudest 20 ms frame): train %.0f %
     100 * mean(active_mask(xq_sp_train, fs)), 100 * mean(mask_te));
 
 % Compare condition numbers of X'*X for white noise vs. speech
-R_wn = X_mat' * X_mat;
-X_sp = toeplitz(xq_sp_train, [xq_sp_train(1); zeros(N - 1, 1)]);
-R_sp = X_sp' * X_sp;
-
-cond_wn = cond(R_wn);
-cond_sp = cond(R_sp);
+% (cond_wn was computed after Q33; cond(X'X) = cond(X)^2 from the singular values of X)
+X_sp    = toeplitz(xq_sp_train, [xq_sp_train(1); zeros(N - 1, 1)]);
+sv_sp   = svd(X_sp);
+cond_sp = (sv_sp(1) / sv_sp(end))^2;
 
 % Unregularized (lambda = 0)
+lastwarn('');
 h_sp_0    = ls_channel(xq_sp_train, d_sp_train, N, 0);
+if ~isempty(lastwarn)
+    fprintf('  Note (lambda = 0, speech): %s\n', lastwarn);   % rank-deficiency warning, if any
+end
 mis_sp_0  = calc_misalignment(h_A, h_sp_0);
 e_sp_0    = d_sp_test - filter(h_sp_0, 1, xq_sp_test);
 erle_sp_0 = calc_erle(d_sp_test, e_sp_0);
 erle_sp_0_act = calc_erle(d_sp_test(mask_te), e_sp_0(mask_te));
 
 % Regularized: lambda = 1e-4 * lambda_max(X'*X)
-lambda_max = norm(R_sp);   % = largest eigenvalue of the symmetric PSD matrix; always real
+lambda_max = sv_sp(1)^2;   % largest eigenvalue of X'*X; always real and positive
 lambda_reg = 1e-4 * lambda_max;
 
 h_sp_reg    = ls_channel(xq_sp_train, d_sp_train, N, lambda_reg);
@@ -381,7 +382,21 @@ save('phase4_results.mat', 'h_hat', 'x_train', 'xq_train', 'd_train', ...
     'exA_fine', 'exB_fine', 'xA_16k', 'GA_far', ...
     'a_full_16k', 's_full_16k', 'GA_far_full');
 fprintf('\nSaved phase4_results.mat successfully.\n');
+%% Save all figures to the report folder
+outDir = 'D:\signal_project\Signals_project_report\phase_4';
+if ~exist(outDir, 'dir'), mkdir(outDir); end
 
+drawnow;
+figs = findall(groot, 'Type', 'figure');
+[~, order] = sort([figs.Number]);
+figs = figs(order);
+
+for k = 1:numel(figs)
+    nm = regexprep(figs(k).Name, '[^\w]+', '_');
+    nm = regexprep(nm, '_+$', '');
+    exportgraphics(figs(k), fullfile(outDir, [nm '.png']), 'Resolution', 300);
+    fprintf('Saved: %s.png\n', nm);
+end
 %% ========================================================================
 %  LOCAL HELPER FUNCTIONS
 %  ========================================================================
