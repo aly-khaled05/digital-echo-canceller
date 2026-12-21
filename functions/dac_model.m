@@ -1,21 +1,18 @@
-function [sos, n] = design_lowpass(type, fp, fst, Fa)
-% DESIGN_LOWPASS Design minimum-order analog low-pass filter on fine grid Fa in SOS form.
-%   [sos, n] = design_lowpass(type, fp, fst, Fa)
-%   Uses project specs: Rp = 1 dB passband ripple, Rs = 40 dB stopband attenuation.
-
-    Rp = 1;  % Passband ripple (dB)
-    Rs = 40; % Stopband attenuation (dB)
-    Wp = fp  / (Fa / 2);
-    Ws = fst / (Fa / 2);
-    switch lower(type)
-        case 'butter'
-            [n, Wn]   = buttord(Wp, Ws, Rp, Rs);
-            [z, p, k] = butter(n, Wn, 'low');
-        case 'ellip'
-            [n, ~]    = ellipord(Wp, Ws, Rp, Rs);
-            [z, p, k] = ellip(n, Rp, Rs, Wp, 'low');
-        otherwise
-            error('Unknown filter type "%s". Use ''butter'' or ''ellip''.', type);
+function [xc, xs, xq] = dac_model(x, OSR, rec, B, G)
+    x = x(:);
+    if isinf(B)
+        xq = x;
+    else
+        q  = 2 / (2^B);
+        y  = G * x;
+        yq = round(y / q) * q;
+        yq = min(max(yq, -1), 1 - q);
+        xq = yq / G;
     end
-    sos = zp2sos(z, p, k);
+    xs = repelem(xq, OSR);
+    if isempty(rec)
+        xc = xs;
+    else
+        xc = sosfilt(rec, xs);
+    end
 end
