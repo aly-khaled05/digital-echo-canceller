@@ -6,7 +6,7 @@
 %   - Loads calibrated room & converter parameters from phase2_calibrated.mat (or recomputes if absent)
 %   - Saves discrete equivalent channels h_A, h_B, calibrated sigma_v, and struct P_base to phase3_calibrated.mat
 clear; close all; clc;
-
+addpath('functions');
 %% Load Phase 2 Calibrated Parameters (or Reconstruct Standalone)
 if isfile('phase2_calibrated.mat')
     load('phase2_calibrated.mat', 'Fa', 'fs', 'OSR', 'fp', 'fst', 'sos_base', ...
@@ -397,74 +397,6 @@ end
 %% ========================================================================
 %  SUPPORTING PHASE 1 & PHASE 2 FUNCTIONS
 %  ========================================================================
-function hc = room_grid(tau, a, Fa)
-    hc = accumarray(round(tau(:) * Fa) + 1, a(:));
-end
-
-function G = agc_gain(w, p)
-    w_abs = sort(abs(w(:)), 'ascend');
-    K = length(w_abs);
-    idx = ceil((1 - p) * K);
-    idx = max(1, min(K, idx));
-    G = 1 / w_abs(idx);
-end
-
-function [xc, xs, xq] = dac_model(x, OSR, rec, B, G)
-    x = x(:);
-    if isinf(B)
-        xq = x;
-    else
-        q  = 2 / (2^B);
-        y  = G * x;
-        yq = round(y / q) * q;
-        yq = min(max(yq, -1), 1 - q);
-        xq = yq / G;
-    end
-    xs = repelem(xq, OSR);
-    if isempty(rec)
-        xc = xs;
-    else
-        xc = sosfilt(rec, xs);
-    end
-end
-
-function d = adc_model(mc, OSR, aa, B, G)
-    mc = mc(:);
-    if isempty(aa)
-        yf = mc;
-    else
-        yf = sosfilt(aa, mc);
-    end
-    ys = yf(1 : OSR : end);
-    if isinf(B)
-        d = ys;
-    else
-        q  = 2 / (2^B);
-        y  = G * ys;
-        yq = round(y / q) * q;
-        yq = min(max(yq, -1), 1 - q);
-        d  = yq / G;
-    end
-end
-
-function [sos, n] = design_lowpass(type, fp, fst, Fa)
-    Rp = 1;
-    Rs = 40;
-    Wp = fp  / (Fa / 2);
-    Ws = fst / (Fa / 2);
-    switch lower(type)
-        case 'butter'
-            [n, Wn]   = buttord(Wp, Ws, Rp, Rs);
-            [z, p, k] = butter(n, Wn, 'low');
-        case 'ellip'
-            [n, ~]    = ellipord(Wp, Ws, Rp, Rs);
-            [z, p, k] = ellip(n, Rp, Rs, Wp, 'low');
-        otherwise
-            error('Unknown filter type "%s". Use ''butter'' or ''ellip''.', type);
-    end
-    sos = zp2sos(z, p, k);
-end
-
 function H = sos_freqz(sos, f_hz, Fa)
     w = 2 * pi * f_hz(:) / Fa;
     ejw  = exp(-1j * w);
