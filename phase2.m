@@ -6,7 +6,7 @@
 %     fp=7.2 kHz, Rp=1 dB, Rs=40 dB, elliptic SOS via sosfilt, BA=BD=14 bits, p=0)
 %   - Saves calibrated room & converter parameters to phase2_calibrated.mat
 clear; close all; clc;
-
+addpath('functions');
 ENABLE_AUDIO = false; % Set to true to play all required Phase 2 listening excerpts
 
 %% Load Phase 0 Voices & Build Fine-Grid Signals (Fa = 192 kHz)
