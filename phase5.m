@@ -11,7 +11,7 @@
 %   13 - 15 s  training burst 2 (white noise)             room B
 %   15 - 18 s  far-end speech only                        room B
 clear; close all; clc;
-
+addpath('functions');
 
 load('phase3_calibrated.mat');                    % Fa, fs, h_A, h_B, hc_A_scaled, hc_B_scaled, sigma_v, P_base
 load('phase4_results.mat', 'xA_16k', 'exB_fine');
