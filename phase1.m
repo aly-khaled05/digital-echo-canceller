@@ -5,7 +5,7 @@
 %   - All fine-grid analog filters designed in ZPK form and applied as Lx6 SOS matrices via sosfilt
 %   - Filter specs from Section 3, eq. (4): Rp = 1 dB, Rs = 40 dB, SNR >= 60 dB
 clear; close all; clc;
-
+addpath('functions');
 ENABLE_AUDIO = false; % Set to true to play all required listening excerpts
 
 %% Load Phase 0 Voices & Build Fine-Grid Signals (Fa = 192 kHz)
