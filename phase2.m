@@ -442,21 +442,7 @@ if ENABLE_AUDIO
         play_audio(d_howl_all{idx_g}, fs, fs, Fa, fr); pause(10.5);
     end
 end
-%% Save all figures to the report folder
-outDir = 'D:\signal_project\Signals_project_report\phase_2';
-if ~exist(outDir, 'dir'), mkdir(outDir); end
 
-drawnow;
-figs = findall(groot, 'Type', 'figure');
-[~, order] = sort([figs.Number]);
-figs = figs(order);
-
-for k = 1:numel(figs)
-    nm = regexprep(figs(k).Name, '[^\w]+', '_');
-    nm = regexprep(nm, '_+$', '');
-    exportgraphics(figs(k), fullfile(outDir, [nm '.png']), 'Resolution', 300);
-    fprintf('Saved: %s.png\n', nm);
-end
 %% ========================================================================
 %  REQUIRED PHASE 2 ROOM & CHAIN FUNCTIONS
 %  ========================================================================
@@ -512,70 +498,6 @@ end
 %% ========================================================================
 %  PHASE 0 & PHASE 1 HELPER FUNCTIONS
 %  ========================================================================
-function G = agc_gain(w, p)
-    w_abs = sort(abs(w(:)), 'ascend');
-    K = length(w_abs);
-    idx = ceil((1 - p) * K);
-    idx = max(1, min(K, idx));
-    G = 1 / w_abs(idx);
-end
-
-function [xc, xs, xq] = dac_model(x, OSR, rec, B, G)
-    x = x(:);
-    if isinf(B)
-        xq = x;
-    else
-        q  = 2 / (2^B);
-        y  = G * x;
-        yq = round(y / q) * q;
-        yq = min(max(yq, -1), 1 - q);
-        xq = yq / G;
-    end
-    xs = repelem(xq, OSR);
-    if isempty(rec)
-        xc = xs;
-    else
-        xc = sosfilt(rec, xs);
-    end
-end
-
-function d = adc_model(mc, OSR, aa, B, G)
-    mc = mc(:);
-    if isempty(aa)
-        yf = mc;
-    else
-        yf = sosfilt(aa, mc);
-    end
-    ys = yf(1 : OSR : end);
-    if isinf(B)
-        d = ys;
-    else
-        q  = 2 / (2^B);
-        y  = G * ys;
-        yq = round(y / q) * q;
-        yq = min(max(yq, -1), 1 - q);
-        d  = yq / G;
-    end
-end
-
-function [sos, n] = design_lowpass(type, fp, fst, Fa)
-    Rp = 1;
-    Rs = 40;
-    Wp = fp  / (Fa / 2);
-    Ws = fst / (Fa / 2);
-    switch lower(type)
-        case 'butter'
-            [n, Wn]   = buttord(Wp, Ws, Rp, Rs);
-            [z, p, k] = butter(n, Wn, 'low');
-        case 'ellip'
-            [n, ~]    = ellipord(Wp, Ws, Rp, Rs);
-            [z, p, k] = ellip(n, Rp, Rs, Wp, 'low');
-        otherwise
-            error('Unknown filter type "%s". Use ''butter'' or ''ellip''.', type);
-    end
-    sos = zp2sos(z, p, k);
-end
-
 function play_audio(sig, sig_rate, out_rate, Fa, fr)
     if isempty(out_rate)
         flt = design_lowpass('ellip', 20000, fr - 20000, Fa);
