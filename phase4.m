@@ -2,7 +2,7 @@
 % Digital Echo Canceller for a Hands-Free Sound System
 % Requires: phase3_calibrated.mat, ls_channel.m, ResearcherA.wav, ResearcherB.wav
 clear; close all; clc;
-
+addpath('functions');
 load('phase3_calibrated.mat');
 N = 1024;           % Baseline channel model length (64 ms at 16 kHz)
 M = 32000;          % Baseline training length (2 s at 16 kHz)
