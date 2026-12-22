@@ -5,9 +5,20 @@
 %   - Uses Phase 0 voices (ac, sc) and Phase 1 baseline converters (fs=16 kHz,
 %     fp=7.2 kHz, Rp=1 dB, Rs=40 dB, elliptic SOS via sosfilt, BA=BD=14 bits, p=0)
 %   - Saves calibrated room & converter parameters to phase2_calibrated.mat
+%   - Saves all figures to outputs/phase2/
 clear; close all; clc;
 addpath('functions');
 ENABLE_AUDIO = false; % Set to true to play all required Phase 2 listening excerpts
+
+% Create output directory: outputs/phase2 (in the same folder as this script)
+script_dir = fileparts(mfilename('fullpath'));
+if isempty(script_dir)
+    script_dir = pwd;
+end
+out_dir = fullfile(script_dir, 'outputs', 'phase2');
+if ~exist(out_dir, 'dir')
+    mkdir(out_dir);
+end
 
 %% Load Phase 0 Voices & Build Fine-Grid Signals (Fa = 192 kHz)
 req_files = {'ResearcherA.wav', 'ResearcherB.wav', 'room_A.txt', 'room_B.txt'};
@@ -64,7 +75,7 @@ fprintf('  Direct-path delay at fs=16kHz : %.4f sampling periods\n', tau0_samp);
 fprintf('  Direct-path delay on Fa grid  : %d grid points (1-based index %d)\n', ...
     tau0_grid, tau0_grid + 1);
 
-figure('Name', 'Q17: Baseline Room Paths (room_A.txt)', 'Position', [100 120 960 440]);
+fig1 = figure('Name', 'Q17: Baseline Room Paths (room_A.txt)', 'Position', [100 120 960 440]);
 stem(tau_A * 1000, a_A, 'b', 'MarkerSize', 3.5, 'LineWidth', 0.8); hold on;
 stem(tau_A(1:4) * 1000, a_A(1:4), 'r', 'MarkerSize', 5.5, 'LineWidth', 1.2);
 grid on;
@@ -73,6 +84,7 @@ ylabel('Path Gain a_i');
 title(sprintf('Q17: Baseline Room Impulse Paths (room\\_A.txt) | Direct Path \\tau_0 = %.3f ms (%d grid pts)', ...
     tau0_ms, tau0_grid));
 legend({'Late reflections (K = 800)', 'Direct path + 3 early reflections'}, 'Location', 'northeast');
+exportgraphics(fig1, fullfile(out_dir, 'Q17_baseline_room_paths.png'), 'Resolution', 300);
 
 %% ========================================================================
 %  Q18: Room Convolution & Two-Path Comb Delay Listening
@@ -148,7 +160,7 @@ fprintf('  1 ms comb filter notches (0 to 8 kHz): [%s] Hz\n', num2str(f_notches_
 fprintf('  Notch magnitude |Hc(f_notch)|: theory = %.4f (%.2f dB), measured = %.4f\n', ...
     notch_mag_theory, 20*log10(notch_mag_theory), max(notch_mag_meas));
 
-figure('Name', 'Q19: Room Frequency Response & Two-Path Comb Filter', 'Position', [120 100 1000 580]);
+fig2 = figure('Name', 'Q19: Room Frequency Response & Two-Path Comb Filter', 'Position', [120 100 1000 580]);
 
 subplot(2, 1, 1);
 plot(f_vec/1000, 20*log10(abs(Hc_exact) + eps), 'b-', 'LineWidth', 1.1, ...
@@ -172,6 +184,7 @@ grid on; xlim([0 fs/2000]); ylim([-14 7]);
 xlabel('Frequency (kHz)'); ylabel('Magnitude (dB)');
 title('Q19b: Two-Path Comb Filter Magnitude Response & Notch Locations');
 legend('Location', 'northeast');
+exportgraphics(fig2, fullfile(out_dir, 'Q19_room_freq_and_comb.png'), 'Resolution', 300);
 
 %% ========================================================================
 %  Q20: Sinusoidal Eigenfunction Verification (f0 = 1 kHz)
@@ -419,7 +432,7 @@ for idx_g = [3, 4]
         offsets_db(idx_g), g_crit * 10^(offsets_db(idx_g)/20), f_howl, growth_db_per_s);
 end
 
-figure('Name', 'Q23: Closed-Loop Howling Frame Levels (100 ms Frames)', 'Position', [140 100 980 480]);
+fig3 = figure('Name', 'Q23: Closed-Loop Howling Frame Levels (100 ms Frames)', 'Position', [140 100 980 480]);
 t_frames = ((1:N_blocks)' - 0.5) * (D_block / fs);
 plot_colors = {'b', 'c', 'm', 'r'};
 for idx_g = 1:numel(offsets_db)
@@ -435,6 +448,9 @@ ylabel('Frame Level of d[n] (dBFS)');
 title(sprintf('Q23: Closed-Loop Return Signal Level d[n] vs. Time (g_{crit} = %.2f dB, f_{peak} = %.0f Hz)', ...
     g_crit_meas_db, f_pk));
 legend('Location', 'southeast');
+exportgraphics(fig3, fullfile(out_dir, 'Q23_closed_loop_howling.png'), 'Resolution', 300);
+
+fprintf('\nAll Phase 2 figures saved to: %s\n', out_dir);
 
 if ENABLE_AUDIO
     for idx_g = 1:numel(offsets_db)
@@ -498,7 +514,7 @@ end
 %% ========================================================================
 %  PHASE 0 & PHASE 1 HELPER FUNCTIONS
 %  ========================================================================
-function play_audio(sig, sig_rate, out_rate, Fa, fr)
+function play_audio(sig, ~, out_rate, Fa, fr)
     if isempty(out_rate)
         flt = design_lowpass('ellip', 20000, fr - 20000, Fa);
         y   = adc_model(sig, Fa / fr, flt, Inf, 1);
