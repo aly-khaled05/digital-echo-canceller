@@ -6,6 +6,14 @@
 %   - Filter specs from Section 3, eq. (4): Rp = 1 dB, Rs = 40 dB, SNR >= 60 dB
 clear; close all; clc;
 addpath('functions');
+
+% Create outputs/phase1 folder in the same directory as this script
+script_dir = fileparts(mfilename('fullpath'));
+out_dir    = fullfile(script_dir, 'outputs', 'phase1');
+if ~exist(out_dir, 'dir')
+    mkdir(out_dir);
+end
+
 ENABLE_AUDIO = false; % Set to true to play all required listening excerpts
 
 %% Load Phase 0 Voices & Build Fine-Grid Signals (Fa = 192 kHz)
@@ -125,6 +133,7 @@ for i = 1:numel(f_tones)
     ylabel('Amp');
     if i == 5, xlabel('Time (ms)'); end
 end
+exportgraphics(gcf, fullfile(out_dir, 'Q8_aliasing.png'), 'Resolution', 300);
 
 if ENABLE_AUDIO
     for i = 1:numel(f_tones)
@@ -271,6 +280,7 @@ grid on; xlim([0 fp/1000]); ylim([-1.5 0.3]);
 xlabel('Frequency (kHz)'); ylabel('Magnitude (dB)');
 title('Q11: Passband Zoom (0 to f_p = 7.2 kHz)');
 legend('Location', 'southwest');
+exportgraphics(gcf, fullfile(out_dir, 'Q11_filters.png'), 'Resolution', 300);
 
 %% ========================================================================
 %  Q12: Alias-to-Signal Ratio with Elliptic Anti-Aliasing Filter
@@ -387,6 +397,7 @@ for idx_c = 1:2
         play_audio(ex_xc, Fa, [], Fa, fr); pause(15.5);
     end
 end
+exportgraphics(gcf, fullfile(out_dir, 'Q13_dac_psd.png'), 'Resolution', 300);
 
 %% ========================================================================
 %  Q14: Converter Chain Delay at 1 kHz (Reconstruction + ZOH + Anti-Aliasing)
@@ -482,6 +493,7 @@ grid on; xlim([4 16]);
 xlabel('Bit Depth B_A (bits)'); ylabel('SNR (dB)');
 title(sprintf('Q15b: Speech SNR vs. B_A (Min B_A for 60 dB = %d bits)', min_BA_60dB));
 legend('Location', 'northwest');
+exportgraphics(gcf, fullfile(out_dir, 'Q15_quantizer_snr.png'), 'Resolution', 300);
 
 if ENABLE_AUDIO
     exA_16k = adc_model(exA_fine, Fa / 16000, sos_ellip_cfgs{2}, Inf, 1);
@@ -580,7 +592,7 @@ function y = ideal_brickwall(x, fc, fs)
     y = real(ifft(X, N));
 end
 
-function play_audio(sig, sig_rate, out_rate, Fa, fr)
+function play_audio(sig, ~, out_rate, Fa, fr)
     if isempty(out_rate) % Fine-grid signal -> resample to fr via adc_model
         flt = design_lowpass('ellip', 20000, fr - 20000, Fa);
         y   = adc_model(sig, Fa / fr, flt, Inf, 1);
