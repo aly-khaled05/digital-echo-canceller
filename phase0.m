@@ -3,6 +3,14 @@
 % Complies with project rules: no resample, decimate, downsample, interp, etc.
 clear; close all; clc;
 
+%% Create Output Folder for Figures (outputs/phase0 in script directory)
+script_dir = fileparts(mfilename('fullpath'));
+if isempty(script_dir), script_dir = pwd; end
+out_dir = fullfile(script_dir, 'outputs', 'phase0');
+if ~exist(out_dir, 'dir')
+    mkdir(out_dir);
+end
+
 %% Load Provided Speech Files
 files     = {'ResearcherA.wav', 'ResearcherB.wav'};
 labels    = {'Far-End (ResearcherA)', 'Near-End (ResearcherB)'};
@@ -55,6 +63,7 @@ for i = 1:num_files
     ylabel('Amplitude');
     if i == num_files, xlabel('Time (s)'); end
 end
+saveas(gcf, fullfile(out_dir, 'Q1_waveforms.png'));
 
 %% Q2: Time-Domain Overlay & Non-Overlapping Speech Interval Verification
 assert(fs_list(1) == fs_list(2), 'Sampling rates of ResearcherA and ResearcherB must match.');
@@ -77,8 +86,8 @@ activeA = envA > threshA;
 activeB = envB > threshB;
 
 get_intervals = @(mask, t_vec) [ ...
-    t_vec(find(diff([0; mask]) ==  1)), ...
-    t_vec(find(diff([mask; 0]) == -1)) ];
+    t_vec(diff([0; mask]) ==  1), ...
+    t_vec(diff([mask; 0]) == -1) ];
 
 intA = merge_helper(get_intervals(activeA, t), 0.15); % Merge <150 ms inter-word pauses
 intB = merge_helper(get_intervals(activeB, t), 0.15);
@@ -142,6 +151,7 @@ legend([hWaveA, hWaveB, hPatchA, hPatchB], ...
     {'ResearcherA (Far-End)', 'ResearcherB (Near-End)', ...
      'ResearcherA Active Region', 'ResearcherB Active Region'}, ...
     'Location', 'northeast');
+saveas(gcf, fullfile(out_dir, 'Q2_overlay_intervals.png'));
 
 %% Q3: One-Sided FFT Magnitude Spectrum (0 to fr/2 and 0 to 1 kHz)
 XA = fft(xA, N);
@@ -194,6 +204,7 @@ xlabel('Frequency (Hz)');
 ylabel('Magnitude (dB)');
 title(sprintf('Q3: One-Sided FFT Spectrum Zoom (0 to 1000 Hz) | \\Deltaf = %.4f Hz', df));
 legend({'ResearcherA (Far-End)', 'ResearcherB (Near-End)'}, 'Location', 'northeast');
+saveas(gcf, fullfile(out_dir, 'Q3_fft_spectrum.png'));
 
 %% Q4: Voiced Pitch Period (T0) & Harmonic Spacing (F0) at Exact Timestamps
 % ResearcherA: 50 ms starting at t = 66.600 s
@@ -231,14 +242,14 @@ for i = 1:2
     
     mask_1k5 = f_hz <= 1500;
     [pks, locs] = findpeaks(S_db(mask_1k5), f_hz(mask_1k5), ...
-        'MinPeakDistance', 75, 'MinPeakProminence', 12);
+        'MinPeakDistance', 0.7 * F0_time, 'MinPeakProminence', 12, 'MinPeakHeight', -35);
     harm_freqs = locs(locs >= 70);
-    F0_freq    = mean(diff(harm_freqs));
+    F0_freq    = median(diff(harm_freqs));
     
     fprintf('%s (t = %.3f s):\n', labels{i}, t_starts(i));
     fprintf('  (a) Time-domain pitch period T0 = %.3f ms  --> F0 = %.2f Hz\n', T0_ms, F0_time);
     fprintf('  (b) Harmonic frequencies (Hz)   = [%s]\n', num2str(harm_freqs', ' %.1f'));
-    fprintf('      Mean harmonic spacing       --> F0 = %.2f Hz\n', F0_freq);
+    fprintf('      Median harmonic spacing     --> F0 = %.2f Hz\n', F0_freq);
     
     % Left column: Time-domain waveform (0 to 50 ms)
     subplot(2, 2, 2*i - 1);
@@ -267,6 +278,7 @@ for i = 1:2
     title(sprintf('%s — Spectrum (0–1.5 kHz) | Harmonic \\Deltaf = %.1f Hz', ...
         labels{i}, F0_freq));
 end
+saveas(gcf, fullfile(out_dir, 'Q4_voiced_pitch.png'));
 
 %% Q5: Cumulative DFT Energy E(f) & Classical Telephony Bandwidth (3.4 kHz / 4 kHz)
 fprintf('\n=== Q5: Cumulative DFT Energy & Telephony Band Analysis ===\n');
@@ -330,6 +342,7 @@ xlabel('Frequency f (Hz, log scale)');
 ylabel('Cumulative Energy E(f) (%)');
 title('Q5: Cumulative Spectral Energy E(f) vs. Frequency (50 Hz to f_r/2)');
 legend('Location', 'southeast');
+saveas(gcf, fullfile(out_dir, 'Q5_cumulative_energy.png'));
 
 %% Q6: Upsampling to Analog Grid (Fa = 192 kHz) & Verification
 Fa = 192000;       % 192 kHz analog simulation grid
@@ -392,6 +405,7 @@ xlabel('Time relative to t = 173.075 s (ms)');
 ylabel('Amplitude');
 title('Q6: First 1 ms Zoom (Every Recorded Sample Lies on the Interpolated Curve)');
 legend('Location', 'northeast');
+saveas(gcf, fullfile(out_dir, 'Q6a_upsample_time.png'));
 
 % --- Bullet 2: Magnitude Spectra Comparison (0 to Fa/2 = 96 kHz) ---
 Nr = length(sB_scaled);
@@ -424,6 +438,7 @@ xlabel('Frequency (kHz)');
 ylabel('One-Sided Magnitude (dB)');
 title('Q6: Comparable Magnitude Spectra of s_c(t) and Scaled Recording B (0 to F_a/2 = 96 kHz)');
 legend('Location', 'northeast');
+saveas(gcf, fullfile(out_dir, 'Q6b_upsample_spectrum.png'));
 
 % --- Bullet 3: Continuous-Time Energy Integral & Out-of-Band Energy Fraction ---
 E_rec  = sum(sB_scaled.^2) / fr; % Integral approx on recording grid (dt = 1/fr)
@@ -445,6 +460,8 @@ fprintf('Energy integral from recorded samples (1/fr * sum): %.6e\n', E_rec);
 fprintf('Energy integral from fine grid sc(t)  (1/Fa * sum): %.6e (rel diff = %.4f%%)\n', ...
     E_fine, 100 * abs(E_fine - E_rec) / E_rec);
 fprintf('Fraction of sc(t) energy above fr/2 (24 kHz)      : %.2f dB\n', oob_frac_db);
+
+fprintf('\nAll figures saved to: %s\n', out_dir);
 
 %% Local Helper Functions
 function out = merge_helper(iv, min_gap)
