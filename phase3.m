@@ -1,12 +1,32 @@
 %% Phase 3: The Channel Seen by the Canceller (Q24 - Q30)
 % Digital Echo Canceller for a Hands-Free Sound System
+% Adapted to use standalone function files in ./functions/:
+%   adc_model.m, agc_gain.m, dac_model.m, design_lowpass.m, room_grid.m, sound_system.m
 % Complies with all project rules:
 %   - No banned rate-conversion functions (resample, decimate, downsample, interp, upsample, etc.)
 %   - All fine-grid analog filters designed in ZPK form and applied as Lx6 SOS matrices via sosfilt
 %   - Loads calibrated room & converter parameters from phase2_calibrated.mat (or recomputes if absent)
 %   - Saves discrete equivalent channels h_A, h_B, calibrated sigma_v, and struct P_base to phase3_calibrated.mat
 clear; close all; clc;
-addpath('functions');
+
+% Resolve script directory, add functions folder, and create outputs/phase3
+script_dir = fileparts(mfilename('fullpath'));
+if isempty(script_dir)
+    script_dir = pwd;
+end
+
+func_dir = fullfile(script_dir, 'functions');
+if isfolder(func_dir)
+    addpath(func_dir);
+elseif isfolder('functions')
+    addpath('functions');
+end
+
+out_dir = fullfile(script_dir, 'outputs', 'phase3');
+if ~isfolder(out_dir)
+    mkdir(out_dir);
+end
+
 %% Load Phase 2 Calibrated Parameters (or Reconstruct Standalone)
 if isfile('phase2_calibrated.mat')
     load('phase2_calibrated.mat', 'Fa', 'fs', 'OSR', 'fp', 'fst', 'sos_base', ...
@@ -104,7 +124,7 @@ plot(t_ms, h_A, 'b-o', 'MarkerSize', 3, 'LineWidth', 1.0, ...
 plot(t_max_ms, h_A(idx_max), 'rv', 'MarkerFaceColor', 'r', 'MarkerSize', 7, ...
     'DisplayName', sprintf('Largest tap: n = %d (%.3f ms)', n_max, t_max_ms));
 xline(tau0_ms, '--k', sprintf('\\tau_0 = %.3f ms', tau0_ms), 'LineWidth', 1.1, ...
-    'LabelVerticalAlignment', 'bottom', 'HandleVisibility', 'off');
+    'LabelVerticalAlignment', 'top', 'HandleVisibility', 'off');
 grid on; xlim([0 64]);
 xlabel('Time (ms)'); ylabel('Amplitude');
 title('Q25a: Full Discrete-Time Channel h[n] and Scaled Analog Paths (0 to 64 ms)');
@@ -116,11 +136,12 @@ stem(tau_A * 1000, a_A_scaled, 'r^', 'MarkerFaceColor', 'r', 'MarkerSize', 5, ..
 stem(t_ms, h_A, 'bo', 'MarkerFaceColor', 'b', 'MarkerSize', 4.5, ...
     'LineWidth', 1.1, 'DisplayName', 'Discrete taps h[n] at nT_s');
 xline(tau0_ms, '--k', 'Direct path \tau_0', 'LineWidth', 1.1, ...
-    'LabelVerticalAlignment', 'bottom', 'HandleVisibility', 'off');
+    'LabelVerticalAlignment', 'top', 'HandleVisibility', 'off');
 grid on; xlim([0 6]);
 xlabel('Time (ms)'); ylabel('Amplitude');
 title('Q25b: Early Reflections Zoom (0 to 6 ms) — Converter Group Delay Shifts Peak Past \tau_0');
 legend('Location', 'northeast');
+exportgraphics(gcf, fullfile(out_dir, 'Q25_discrete_channel.png'), 'Resolution', 300);
 
 %% ========================================================================
 %  Q26: Compare sound_system with filter(h, 1, x) (With & Without AA Filter)
@@ -167,7 +188,6 @@ H_dtft    = H_dtft(bins_pos);
 
 % Continuous-time analog product:
 %   ZOH: (1/Ts) * integral_0^Ts exp(-j*2*pi*f*t) dt = sinc(f*Ts) * exp(-j*pi*f*Ts)
-%   Note: check both exp(-j*pi*f*Ts) (exact ZOH phase) and exp(-j*2*pi*f*Ts)
 Ts = 1 / fs;
 sinc_term = ones(size(f_dtft));
 nz = f_dtft > 0;
@@ -177,8 +197,7 @@ H_rec_f = sos_freqz(sos_base, f_dtft, Fa);
 H_aa_f  = sos_freqz(sos_base, f_dtft, Fa);
 H_c_f   = exp(-1j * 2 * pi * f_dtft * tau_A') * a_A_scaled;
 
-H_prod_exact_phase = sinc_term .* exp(-1j * pi * f_dtft * Ts)     .* H_rec_f .* H_c_f .* H_aa_f;
-H_prod_2pi_phase   = sinc_term .* exp(-1j * 2 * pi * f_dtft * Ts) .* H_rec_f .* H_c_f .* H_aa_f;
+H_prod_exact_phase = sinc_term .* exp(-1j * pi * f_dtft * Ts) .* H_rec_f .* H_c_f .* H_aa_f;
 
 mag_err_db = abs(20*log10(abs(H_dtft) + eps) - 20*log10(abs(H_prod_exact_phase) + eps));
 mask_pb    = f_dtft <= fp;
@@ -196,7 +215,8 @@ plot(f_dtft/1000, 20*log10(abs(H_dtft) + eps), 'b-', 'LineWidth', 1.2, ...
     'DisplayName', 'DTFT |H(e^{j2\pifT_s})|'); hold on;
 plot(f_dtft/1000, 20*log10(abs(H_prod_exact_phase) + eps), 'r--', 'LineWidth', 1.1, ...
     'DisplayName', '|sinc(fT_s) H_{rec}(f) H_c(f) H_{aa}(f)|');
-xline(fp/1000, ':k', 'f_p = 7.2 kHz', 'LineWidth', 1.1, 'HandleVisibility', 'off');
+xline(fp/1000, ':k', 'f_p = 7.2 kHz', 'LineWidth', 1.1, ...
+    'LabelVerticalAlignment', 'top', 'HandleVisibility', 'off');
 grid on; xlim([0 fs/2000]); ylim([-60 10]);
 xlabel('Frequency (kHz)'); ylabel('Magnitude (dB)');
 title('Q27a: Magnitude of Discrete Channel DTFT vs. Analog Response Product (0 to f_s/2)');
@@ -205,12 +225,13 @@ legend('Location', 'southwest');
 subplot(2, 1, 2);
 plot(f_dtft/1000, mag_err_db, 'k-', 'LineWidth', 1.1, ...
     'DisplayName', '| |H_{DTFT}|_{dB} - |H_{analog}|_{dB} |'); hold on;
-xline(fp/1000, '--r', 'f_p = 7.2 kHz (Stopband edge f_s - f_p = 8.8 kHz folds here)', ...
-    'LineWidth', 1.1, 'LabelVerticalAlignment', 'top', 'HandleVisibility', 'off');
+xline(fp/1000, '--r', 'f_p = 7.2 kHz', ...
+    'LineWidth', 1.1, 'LabelVerticalAlignment', 'middle', 'HandleVisibility', 'off');
 grid on; xlim([0 fs/2000]);
 xlabel('Frequency (kHz)'); ylabel('Magnitude Error (dB)');
 title('Q27b: Aliasing Discrepancy Near Nyquist Edge (f \rightarrow f_s/2 = 8 kHz)');
 legend('Location', 'northwest');
+exportgraphics(gcf, fullfile(out_dir, 'Q27_dtft_vs_analog.png'), 'Resolution', 300);
 
 %% ========================================================================
 %  Q28: Zeros of 40-Tap Two-Path (1 ms) Channel & Stability Analysis
@@ -225,8 +246,8 @@ z_angles  = angle(z_2p);
 z_freqs   = abs(z_angles) * fs / (2 * pi);
 z_radii   = abs(z_2p);
 
-% Select zeros in upper half-plane (0 <= f <= fs/2) closest to unit circle (r > 0.85)
-upper_mask = (imag(z_2p) >= -1e-9) & (z_radii > 0.85);
+% Select unit-circle comb zeros in upper half-plane (0.85 < |z| < 1.05)
+upper_mask   = (imag(z_2p) >= -1e-9) & (z_radii > 0.85) & (z_radii < 1.05);
 f_zeros_comb = sort(z_freqs(upper_mask));
 r_zeros_comb = z_radii(upper_mask);
 
@@ -234,9 +255,9 @@ r_zeros_comb = z_radii(upper_mask);
 f_notches_q19 = (2*(0:7)' + 1) * 500;
 
 fprintf('  40-tap FIR filter has %d zeros (and 39 poles at z = 0 -> always BIBO stable).\n', length(z_2p));
-fprintf('  Upper-half-plane comb zeros near unit circle (radius > 0.85):\n');
+fprintf('  Upper-half-plane comb zeros near unit circle (0.85 < |z| < 1.05):\n');
 for k = 1:numel(f_zeros_comb)
-    fprintf('    Zero %d: f = %7.1f Hz (radius |z| = %.4f)\n', k, f_zeros_comb(k), r_zeros_comb(k));
+    fprintf('    Zero %2d: f = %7.1f Hz (radius |z| = %.4f)\n', k, f_zeros_comb(k), r_zeros_comb(k));
 end
 fprintf('  Theoretical Q19 comb notches (0 - 8 kHz): [%s] Hz\n', num2str(f_notches_q19', ' %d'));
 
@@ -254,6 +275,7 @@ axis equal; grid on; xlim([-1.3 1.3]); ylim([-1.3 1.3]);
 xlabel('Real Part Re(z)'); ylabel('Imaginary Part Im(z)');
 title('Q28: Zeros of 40-Tap Two-Path (1 ms) Channel in the Complex z-Plane');
 legend('Location', 'southwest');
+exportgraphics(gcf, fullfile(out_dir, 'Q28_zplane_zeros.png'), 'Resolution', 300);
 
 %% ========================================================================
 %  Q29: 6 dB ERL Proof, AGC Invariance & sigma_v Calibration for ENR = 30 dB
@@ -277,7 +299,6 @@ fprintf('  Max |h_A(GD,GA) - h_A(1,1)| (B = Inf) : %.2e (exact invariance)\n', d
 fprintf('  Max |h_A(GD,GA) - h_A(1,1)| (B = 14)  : %.2e (14-bit LSB step)\n', diff_agc_14b);
 
 % Choose sigma_v on the fine grid so that ENR = 30 dB at ADC output for training signal
-% Training signal: zero-mean white noise x_train with same RMS level as Phase 2 calibration (sigma_x = 0.25)
 rng(2026);
 N_train = 5 * fs; % 5 s training signal
 x_train = 0.25 * randn(N_train, 1);
@@ -287,8 +308,8 @@ d_echo_only = sound_system(x_train, hc_A_scaled, [], 0, P_base);
 P_echo      = mean(d_echo_only.^2);
 
 % Unit-variance fine-grid noise passed through ADC anti-aliasing filter & sampler (unquantized gain)
-v_unit_fine  = randn(N_train * OSR, 1);
-d_noise_unit = adc_model(v_unit_fine, OSR, sos_base, Inf, 1);
+v_unit_fine   = randn(N_train * OSR, 1);
+d_noise_unit  = adc_model(v_unit_fine, OSR, sos_base, Inf, 1);
 noise_gain_sq = mean(d_noise_unit.^2); % Theoretical value = ||h_aa||_2^2
 
 % Target noise power for ENR = 30 dB: 10*log10(P_echo / P_noise_target) = 30 dB
@@ -338,7 +359,7 @@ for idx_f = 1:numel(Fa_list)
     t_run_ms(idx_f) = toc(t_start) * 1000;
 end
 
-h_ref_768 = h_fa_all{end};
+h_ref_768  = h_fa_all{end};
 err_rel_db = zeros(numel(Fa_list) - 1, 1);
 
 fprintf('%-10s | %-6s | %-13s | %-18s | %-14s\n', ...
@@ -366,6 +387,7 @@ xlabel('Fine Simulation Grid Rate F_a (kHz)');
 ylabel('Relative Channel Error vs. 768 kHz (dB)');
 title('Q30: Discrete Equivalent Channel Convergence vs. Fine-Grid Oversampling Rate');
 legend('Location', 'northeast');
+exportgraphics(gcf, fullfile(out_dir, 'Q30_oversampling_convergence.png'), 'Resolution', 300);
 
 %% Save Phase 3 Calibrated Channels & Noise Level for Phase 4+
 save('phase3_calibrated.mat', 'Fa', 'fs', 'OSR', 'fp', 'fst', 'sos_base', ...
@@ -373,29 +395,7 @@ save('phase3_calibrated.mat', 'Fa', 'fs', 'OSR', 'fp', 'fst', 'sos_base', ...
     'room_scale', 'GD', 'GA', 'BA', 'BD', 'P_base', 'h_A', 'h_B', 'sigma_v');
 
 %% ========================================================================
-%  REQUIRED PHASE 3 COMPLETE MIXED-SIGNAL SYSTEM FUNCTION
-%  ========================================================================
-function d = sound_system(x, hc, sc, sigma_v, P)
-    % Complete mixed-signal chain:
-    %   x[n] -> DAC (BD, GD, P.rec) -> room hc -> + sc + v_c(t) -> ADC (BA, GA, P.aa) -> d[n]
-    x = x(:);
-    [xc, ~] = dac_model(x, P.OSR, P.rec, P.BD, P.GD);
-    mc = fftfilt(hc, xc);
-
-    if ~isempty(sc)
-        L = min(length(mc), length(sc));
-        mc(1:L) = mc(1:L) + sc(1:L);
-    end
-
-    if ~isempty(sigma_v) && sigma_v > 0
-        mc = mc + sigma_v * randn(size(mc));
-    end
-
-    d = adc_model(mc, P.OSR, P.aa, P.BA, P.GA);
-end
-
-%% ========================================================================
-%  SUPPORTING PHASE 1 & PHASE 2 FUNCTIONS
+%  SCRIPT-SPECIFIC HELPER FUNCTION (Q27 Frequency Response Evaluation)
 %  ========================================================================
 function H = sos_freqz(sos, f_hz, Fa)
     w = 2 * pi * f_hz(:) / Fa;
