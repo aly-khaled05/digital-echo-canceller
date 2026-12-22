@@ -1,13 +1,11 @@
 function G = agc_gain(w, p)
-% AGC_GAIN Compute static Automatic Gain Control (AGC) factor for clipping fraction p.
-%   G = agc_gain(w, p)
-%   Inputs:
-%     w - Reference signal vector
-%     p - Target fraction of samples allowed to clip (0 <= p < 1)
+% AGC_GAIN Computes a static gain G so only fraction p of samples in w clip.
+% Inputs:  w - calibration/reference signal vector, p - allowed clip fraction
+% Output:  G - static gain factor applied before quantizing
 
-    w_abs = sort(abs(w(:)), 'ascend');
-    K = length(w_abs);
-    idx = ceil((1 - p) * K);
-    idx = max(1, min(K, idx));
-    G = 1 / w_abs(idx);
+    w_abs = sort(abs(w(:)), 'ascend');             % Force column, strip signs (abs), sort smallest -> largest
+    K = length(w_abs);                             % Total number of samples
+    idx = ceil((1 - p) * K);                       % Index of largest safe (unclipped) sample
+    idx = max(1, min(K, idx));                     % Safety guard: clamp idx inside valid MATLAB bounds [1, K]
+    G = 1 / w_abs(idx);                            % Choose G so G * w_abs(idx) = 1 (full scale)
 end
